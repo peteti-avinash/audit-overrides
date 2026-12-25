@@ -1,0 +1,42 @@
+{
+  "name": "audit-overrides",
+  "version": "0.1.0",
+  "description": "npm audit fix for nested packages: adds the overrides that npm audit fix leaves to you, and checks that they work.",
+  "keywords": [
+    "npm",
+    "audit",
+    "npm-audit",
+    "npm-audit-fix",
+    "overrides",
+    "npm-overrides",
+    "vulnerabilities",
+    "security",
+    "transitive-dependencies",
+    "dependencies",
+    "cli"
+  ],
+  "homepage": "https://github.com/peteti-avinash/audit-overrides#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peteti-avinash/audit-overrides.git"
+  },
+  "bugs": "https://github.com/peteti-avinash/audit-overrides/issues",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "audit-overrides": "bin/audit-overrides.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.3"
+  },
+  "dependencies": {
+    "semver": "^7.6.0"
+  }
+}
