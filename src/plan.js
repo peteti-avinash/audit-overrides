@@ -69,8 +69,23 @@ const touches = (spec, range) => {
 
 // Turns one vulnerable package into fixes. A fix is
 //   { name, from: [versions], target, breaking, parents, edits }
-// and an edit is { file, path: [keys], value } on a package.json.
-export function planPackage({ name, advisory, published, packages, edges, breaking }) {
+// and an edit is { file, path: [keys], value } on a package.json. `canEdit` tells
+// whether the package.json in a folder belongs to this project.
+export function planPackage({ name, advisory, published, packages, edges, breaking, canEdit = () => true }) {
+  // A package can be in devDependencies and in peerDependencies. The peer range is meant for
+  // others, so it is never changed, and npm installs what devDependencies says.
+  const asking = edges.filter(e => e.name === name).filter((e, _, all) => !(
+    e.section === 'peerDependencies' && isProject(e.from) && all.some(o => o !== e && o.from === e.from)));
+  const obstacle = path => {
+    for (const e of asking.filter(e => e.to === path)) {
+      const user = isProject(e.from) ? 'package.json' : packages[e.from].name ?? baseName(e.from);
+      if (semver.validRange(e.spec) === null) return `${user} asks for "${e.spec}", not for a version`;
+      if (!isProject(e.from)) continue;
+      if (!canEdit(e.from)) return `used by the linked folder ${e.from}, which is not part of this project`;
+      if (e.section === 'peerDependencies') return 'listed in your peerDependencies, change that range yourself';
+    }
+    return null;
+  };
   const fixes = [];
   const problems = [];
   const nodes = Object.keys(packages).filter(p =>
@@ -82,6 +97,8 @@ export function planPackage({ name, advisory, published, packages, edges, breaki
     const problem = reason => problems.push({ name, version, path, reason });
     if (baseName(path) !== name) { problem(`installed under another name (${baseName(path)})`); continue; }
     if (inBundle) { problem(`shipped inside ${bundlerOf(path, packages)}, only an update of that can fix it`); continue; }
+    const reason = obstacle(path);
+    if (reason) { problem(reason); continue; }
     const target = pickTarget(version, published, advisory.ranges, { breaking });
     if (!target) {
       const major = !breaking && pickTarget(version, published, advisory.ranges, { breaking: true });
@@ -95,10 +112,11 @@ export function planPackage({ name, advisory, published, packages, edges, breaki
     targets.set(target.spec, group);
   }
 
-  const asking = edges.filter(e => e.name === name);
   for (const { target, paths, from } of targets.values()) {
     const wanted = asking.filter(e => paths.has(e.to));
     const direct = wanted.filter(e => isProject(e.from));
+    // An exact version stays exact. npm wants an override to say the same as the dependency.
+    if (direct.some(e => semver.valid(e.spec))) target.spec = target.version;
     const nested = wanted.filter(e => !isProject(e.from));
     const edits = direct.map(e => ({
       file: e.from, path: [e.section, name], value: target.spec,

@@ -67,6 +67,8 @@ test('a breaking update goes under the parent when another major is installed to
 
 test('a direct dependency is updated itself, npm does not allow an override for it', () => {
   const direct = { '': { devDependencies: { x: '1.0.0' } }, 'node_modules/x': { version: '1.0.0' } };
+  assert.deepEqual(paths(planX(direct, ['<1.0.5'], ['1.0.0', '1.0.5'])), [' devDependencies x 1.0.5']);
+  direct[''].devDependencies.x = '~1.0.0';
   assert.deepEqual(paths(planX(direct, ['<1.0.5'], ['1.0.0', '1.0.5'])), [' devDependencies x ^1.0.5']);
 });
 

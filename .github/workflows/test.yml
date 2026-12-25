@@ -29,3 +29,5 @@ jobs:
       - run: npm install --global npm@${{ matrix.npm }}
       - run: npm ci
       - run: npm test
+      # Without "npm test" around it the program has to find npm by itself.
+      - run: node --test

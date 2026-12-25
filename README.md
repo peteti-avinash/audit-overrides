@@ -7,17 +7,17 @@
 The usual way out is to write [`overrides`](https://docs.npmjs.com/cli/configuring-npm/package-json#overrides) into `package.json` by hand. This program does that for you, checks that npm really used them, and can run your tests to drop the ones that break something.
 
 ```sh
-npx github:peteti-avinash/audit-overrides
+npx --allow-git=root github:peteti-avinash/audit-overrides
 ```
 
-Run it in the folder that has your `package-lock.json`. Add `--dry-run` to only see what would change. It needs Node 18.3 and npm 8.3 or newer, and is tested with npm 8, 9, 10, 11 and 12.
+Run it in the folder that has your `package-lock.json`. Add `--dry-run` to only see what would change. (npm 12 does not run programs from GitHub without `--allow-git=root`; older versions ignore the option.) It needs Node 18.3 and npm 8.3 or newer, and is tested with npm 8, 9, 10, 11 and 12.
 
 ## What it does
 
 A new create-react-app project, with a check script that runs the tests, the production build and the development server:
 
 ```console
-$ npx github:peteti-avinash/audit-overrides --breaking --test "npm run check"
+$ npx --allow-git=root github:peteti-avinash/audit-overrides --breaking --test "npm run check"
 Vulnerabilities: 39 at the start, 39 after "npm audit fix", 16 now
 
 Fixed
@@ -53,7 +53,7 @@ If anything goes wrong, `package.json` and `package-lock.json` are put back as t
 Many fixes exist only in a new major version. Those can break the package that uses them, so they are only listed until you ask for them:
 
 ```sh
-npx github:peteti-avinash/audit-overrides --breaking --test "npm test"
+npx --allow-git=root github:peteti-avinash/audit-overrides --breaking --test "npm test"
 ```
 
 - Updates that cannot work are skipped right away: the package above loads a file that is gone, or uses `require()` on something that is now an ES module.
@@ -67,7 +67,7 @@ Without `--test` the program cannot know what still works. And a test only finds
 | --- | --- |
 | `--dry-run` | show what would change, then put everything back |
 | `--breaking` | also try updates to a new major version |
-| `--test "<command>"` | run this command and drop the updates that make it fail |
+| `--test "<command>"` | run this command and drop the updates that make it fail. It installs packages, so it cannot be combined with `--dry-run` or `--package-lock-only` |
 | `--omit-dev` | ignore `devDependencies` |
 | `--package-lock-only` | do not touch `node_modules` |
 | `--json` | print the result as JSON |
@@ -84,7 +84,8 @@ If you write overrides by hand, these are the traps this program works around. A
 
 ## Limits
 
-- Packages shipped inside another package (such as the ones inside `npm` itself) and packages installed under another name are reported, not changed.
+- Packages shipped inside another package (such as the ones inside `npm` itself) and packages installed under another name are reported, not changed. So are git, file and URL dependencies.
+- Your `peerDependencies` are never changed, because that range is meant for the people who use your package.
 - An override stays until you remove it. When the packages above have caught up, delete it and run `npm audit` again.
 - For pnpm use `pnpm audit --fix`, for Yarn 1 [yarn-audit-fix](https://github.com/lockgraph/yarn-audit-fix).
 

@@ -13,6 +13,9 @@ export class UserError extends Error {}
 const INSTALL = ['install', '--no-audit', '--no-fund'];
 
 export async function fix(cwd, options = {}, say = () => {}) {
+  for (const [key, flag] of [['dryRun', '--dry-run'], ['lockOnly', '--package-lock-only']]) {
+    if (options.test && options[key]) throw new UserError(`--test has to install packages, so it cannot be used with ${flag}.`);
+  }
   const lockName = ['npm-shrinkwrap.json', 'package-lock.json'].find(f => existsSync(join(cwd, f)));
   if (!existsSync(join(cwd, 'package.json'))) throw new UserError('There is no package.json here.');
   if (!lockName) {
@@ -34,7 +37,7 @@ export async function fix(cwd, options = {}, say = () => {}) {
 
   const original = await snapshot();
   const hasModules = existsSync(join(cwd, 'node_modules'));
-  const test = options.dryRun ? null : options.test;
+  const { test } = options;
   let modulesStale = false;
 
   // With --package-lock-only, npm also updates its record of what is in node_modules, although
@@ -64,7 +67,7 @@ export async function fix(cwd, options = {}, say = () => {}) {
     const list = [...advisoriesOf(report)];
     for (let i = 0; i < list.length; i += 6) {
       await Promise.all(list.slice(i, i + 6).map(async ([name, advisory]) => {
-        const result = planPackage({ name, advisory, published: await publishedOf(name), packages, edges, breaking });
+        const result = planPackage({ name, advisory, published: await publishedOf(name), packages, edges, breaking, canEdit: p => projects.includes(p) });
         fixes.push(...result.fixes);
         problems.push(...result.problems.map(p => ({ ...p, severity: advisory.severity })));
       }));

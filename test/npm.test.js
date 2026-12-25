@@ -36,6 +36,7 @@ const packages = {
   '@scope/pinned': { '1.0.0': { dependencies: { '@scope/low': '1.0.0' } } },
   '@scope/low': { '1.0.0': {}, '1.0.5': {} },
 };
+packages.wide = { '1.0.0': { peerDependencies: { low: '>=1.0.0' } } };
 const advisories = {
   low: [{ range: '<1.0.5' }], fixable: [{ range: '<1.0.1' }], '@scope/low': [{ range: '<1.0.5' }],
   moved: [{ range: '<2.0.0' }], gone: [{ range: '<2.0.0' }], esm: [{ range: '<2.0.0' }], behaves: [{ range: '<2.0.0' }],
@@ -48,6 +49,7 @@ before(async () => {
   Object.assign(process.env, {
     npm_config_registry: registry.url, npm_config_cache: join(home, 'cache'), npm_config_userconfig: join(home, 'npmrc'),
     npm_config_update_notifier: 'false', npm_config_audit: 'false', npm_config_fund: 'false',
+    npm_config_allow_remote: 'all', // npm 12 refuses dependencies given as a URL otherwise
   });
 });
 after(async () => {
@@ -114,8 +116,53 @@ test('updates a pinned direct dependency in place', async () => {
   const dir = await project({ devDependencies: { low: '1.0.0' }, dependencies: { pinned: '^1.0.0' } });
   assert.equal((await fix(dir)).data.after, 0);
   const manifest = await read(dir, 'package.json');
-  assert.equal(manifest.devDependencies.low, '^1.0.5');
+  assert.equal(manifest.devDependencies.low, '1.0.5');
   await assertInstallable(dir);
+});
+
+test('never changes a peer range', async () => {
+  const dir = await project({ devDependencies: { low: '1.0.0', wide: '1.0.0' }, peerDependencies: { low: '>=1.0.0' } });
+  assert.equal((await fix(dir, '--breaking')).data.after, 0);
+  const manifest = await read(dir, 'package.json');
+  assert.deepEqual([manifest.devDependencies.low, manifest.peerDependencies.low], ['1.0.5', '>=1.0.0']);
+  await assertInstallable(dir);
+
+  const only = await project({ peerDependencies: { low: '1.0.0' } });
+  const { code, data } = await fix(only);
+  assert.deepEqual([code, data.changedFiles], [1, []]);
+  assert.match(data.remaining[0].reason, /peerDependencies/);
+});
+
+test('leaves a dependency alone that is not asked for by version', async () => {
+  const dir = await project({ dependencies: { low: `${registry.url}low/-/low-1.0.0.tgz` } });
+  const old = await readFile(join(dir, 'package.json'), 'utf8');
+  const { code, data } = await fix(dir);
+  assert.equal(code, 1);
+  assert.match(data.remaining[0].reason, /package.json asks for "http.*low-1\.0\.0\.tgz", not for a version/);
+  assert.equal(await readFile(join(dir, 'package.json'), 'utf8'), old);
+});
+
+test('does not change a linked folder outside the project', async () => {
+  const outer = await mkdtemp(join(home, 'outer-'));
+  const manifest = JSON.stringify({ name: 'lib', version: '1.0.0', dependencies: { low: '1.0.0' } });
+  await mkdir(join(outer, 'lib'));
+  await writeFile(join(outer, 'lib', 'package.json'), manifest);
+  await mkdir(join(outer, 'app'));
+  await writeFile(join(outer, 'app', 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0', dependencies: { lib: 'file:../lib', pinned: '^1.0.0' } }));
+  assert.equal((await npm(join(outer, 'app'), 'install')).code, 0);
+  const { stderr, data } = await fix(join(outer, 'app'));
+  assert.ok(data, stderr);
+  assert.equal(await readFile(join(outer, 'lib', 'package.json'), 'utf8'), manifest);
+  assert.match(JSON.stringify(data.remaining), /linked folder|^\[\]$/);
+});
+
+test('--test needs to install', async () => {
+  const dir = await project({ dependencies: { pinned: '^1.0.0' } });
+  for (const flag of ['--dry-run', '--package-lock-only']) {
+    const { code, stderr } = await fix(dir, '--test', 'npm test', flag);
+    assert.equal(code, 2);
+    assert.match(stderr, new RegExp(`cannot be used with ${flag}`));
+  }
 });
 
 test('continues when a fix brings in another vulnerable package', async () => {
