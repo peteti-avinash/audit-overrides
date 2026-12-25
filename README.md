@@ -1,6 +1,11 @@
 # audit-overrides
 
-**`npm audit fix` for the packages it leaves behind.**
+**`npm audit fix` for the packages it leaves behind, and a fix for npm overrides that are not applied.**
+
+- [Vulnerable packages that `npm audit fix` cannot update](#audit-fix-for-nested-packages)
+- [npm ignores my overrides](#npm-ignores-my-overrides)
+
+## Audit fix for nested packages
 
 `npm audit fix` can only update a nested package when the package above it allows the new version. For the rest it prints "No fix available", or suggests `npm audit fix --force`, which in a create-react-app project means installing `react-scripts@0.0.0`.
 
@@ -48,6 +53,41 @@ Changed: package.json, package-lock.json
 
 If anything goes wrong, `package.json` and `package-lock.json` are put back as they were.
 
+## npm ignores my overrides
+
+You add `overrides` to `package.json`, `npm install` says "up to date", and the old version is still there. This happens above all in workspaces ([npm/cli#4834](https://github.com/npm/cli/issues/4834)). You do not have to delete `package-lock.json`, which would update everything else too. Run this instead:
+
+```sh
+npx --allow-git=root github:peteti-avinash/audit-overrides apply
+```
+
+```console
+$ npm install
+up to date in 132ms
+
+$ npx --allow-git=root github:peteti-avinash/audit-overrides apply
+Applied
+  fast-uri  3.1.9 -> 3.1.0
+
+Changed: package-lock.json
+```
+
+It asks npm which packages do not match the overrides, lets npm choose again for those only, and checks the result. When npm cannot use a rule, it says which one and why. With `--dry-run` it changes nothing and exits with 1 when an override is not applied, so it can run as a check in CI.
+
+What `npm install` does when there is a lockfile already, tested in December 2026 with npm 8.19, 9.9, 10.9, 11.21 and 12.2:
+
+| | `npm install` | `apply` |
+| --- | --- | --- |
+| New or changed override, no workspaces | works | works |
+| New or changed override for a package below a workspace | **ignored by npm 8 to 12** | works |
+| Override for a package that a workspace asks for itself | **ignored by npm 8 to 10** | tells you to change the workspace, or to use npm 11 |
+| A key that does not include the new version, such as `"qs@<6.16.0": "^6.16.0"` | **ignored by npm 8 to 10**, or `npm ci` fails | tells you which key to write (`"qs@6"`) |
+| `npm install` after `npm install --package-lock-only` ([npm/cli#10461](https://github.com/npm/cli/issues/10461)) | **`node_modules` keeps the old version** | works |
+| `overrides` in the `package.json` of a workspace | ignored, npm only reads the one in the root folder | tells you |
+| An override that was removed, below a workspace | **the version stays** | tells you, `npm update <package>` brings back the normal one |
+
+Without this program: `npm update <package>` is often enough to apply an override. `npm ls <package>` shows `invalid` where it is not applied yet.
+
 ## Breaking updates
 
 Many fixes exist only in a new major version. Those can break the package that uses them, so they are only listed until you ask for them:
@@ -63,6 +103,8 @@ Without `--test` the program cannot know what still works. And a test only finds
 
 ## Options
 
+`apply` knows `--dry-run`, `--package-lock-only` and `--json`.
+
 | Option | |
 | --- | --- |
 | `--dry-run` | show what would change, then put everything back |
@@ -72,15 +114,7 @@ Without `--test` the program cannot know what still works. And a test only finds
 | `--package-lock-only` | do not touch `node_modules` |
 | `--json` | print the result as JSON |
 
-The exit code is 0 when nothing vulnerable is left, 1 when something is, and 2 on an error.
-
-## npm ignores my overrides
-
-If you write overrides by hand, these are the traps this program works around. All were checked with npm 8 to 12.
-
-- **`"qs@<6.16.0": "^6.16.0"` does nothing, or `npm ci` says the lockfile is out of sync.** npm 8, 9 and 10 can forget a rule when its key does not include the new version. Use `"qs"`, `"qs@6"`, or put it below the package that needs it: `"request": { "qs": "^6.16.0" }`. npm 11 fixed this.
-- **A new override has no effect in a workspace project** ([npm/cli#4834](https://github.com/npm/cli/issues/4834)). npm does not apply it to packages that are already in the lockfile. You do not have to delete the whole lockfile: remove the entries of the package and of the packages that depend on it from `package-lock.json`, then run `npm install`.
-- **The lockfile is right but `node_modules` still has the old version** ([npm/cli#10461](https://github.com/npm/cli/issues/10461)). After `npm install --package-lock-only`, npm believes the new version is installed. Delete `node_modules/.package-lock.json` and run `npm install`.
+The exit code is 0 when nothing vulnerable is left, 1 when something is, and 2 on an error. With `apply` it is 0 when npm uses every override, and 1 when it does not.
 
 ## Limits
 

@@ -24,3 +24,24 @@ export function render(result, { color, 'dry-run': dryRun, breaking } = {}) {
   out.push('', dryRun ? 'Dry run: nothing was changed.' : changedFiles.length ? `Changed: ${changedFiles.join(', ')}` : 'Nothing was changed.');
   return out.map(l => l.trimEnd()).join('\n');
 }
+
+export function renderApply({ ok, rules, applied, other, modules, problems, leftover, unused, changedFiles }, { color, 'dry-run': dryRun } = {}) {
+  const bold = s => (color ? `\x1b[1m${s}\x1b[0m` : s);
+  const out = [];
+  const section = (title, rows) => { if (rows.length) out.push(...(out.length ? [''] : []), bold(title), ...table(rows)); };
+  const versions = ({ from, to }) => (!from.length ? `${to.join(', ')} added` : !to.length ? `${from.join(', ')} removed` : `${from.join(', ')} -> ${to.join(', ')}`);
+  section(dryRun ? 'Would apply' : 'Applied', applied.map(a => [a.name, versions(a)]));
+  section(dryRun ? 'Would also change' : 'Also changed', other.map(o => [o.name, versions(o)]));
+  section(dryRun ? 'Outdated in node_modules' : 'Updated in node_modules', modules.map(m => [m.name, `${m.installed} -> ${m.locked}`]));
+  section('Not applied', problems.map(p => [p.rule, p.reason]));
+  section('Not needed', unused.map(key => [key, 'no package here uses it']));
+  if (leftover.length) {
+    section('Not what package.json asks for', leftover.slice(0, 5).map(l => [l.name, l.version, `used by ${l.from[0]}${l.from.length > 1 ? ` and ${l.from.length - 1} more` : ''}`]));
+    if (leftover.length > 5) out.push(`  and ${leftover.length - 5} more`);
+    out.push(`If this comes from an override that you removed, run: npm update ${leftover.length === 1 ? leftover[0].name : '<package>'}`);
+  }
+  if (!applied.length && !modules.length && !problems.length) {
+    out.unshift(rules ? 'npm uses the overrides in package.json.' : 'There are no overrides in package.json.', ...(out.length ? [''] : []));
+  } else out.push('', dryRun ? 'Dry run: nothing was changed.' : changedFiles.length ? `Changed: ${changedFiles.join(', ')}` : modules.length ? 'The lockfile was right already.' : 'Nothing was changed.');
+  return out.map(l => l.trimEnd()).join('\n');
+}

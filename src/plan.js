@@ -53,13 +53,13 @@ export function advisoriesOf(audit) {
 }
 
 // The package whose download contains this one
-function bundlerOf(path, packages) {
+export function bundlerOf(path, packages) {
   let at = path;
   while (packages[at]?.inBundle && at.lastIndexOf('/node_modules/') > 0) at = at.slice(0, at.lastIndexOf('/node_modules/'));
   return `${packages[at]?.name ?? baseName(at)} ${packages[at]?.version ?? ''}`.trim();
 }
 
-const touches = (spec, range) => {
+export const touches = (spec, range) => {
   try {
     return semver.intersects(spec, range, ANY);
   } catch {
