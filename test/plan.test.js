@@ -73,8 +73,8 @@ test('a direct dependency is updated itself, npm does not allow an override for 
 test('what cannot be fixed is reported with the reason', () => {
   assert.equal(planX(tree, ['<3.0.0'], ['1.0.0', '2.5.0', '3.0.0']).problems[0].reason, 'needs 3.0.0, a breaking update');
   assert.equal(planX(tree, ['*'], ['1.0.0', '2.5.0']).problems[0].reason, 'no fixed version exists');
-  const bundled = { ...tree, 'node_modules/x': { version: '1.0.0', inBundle: true } };
-  assert.match(planX(bundled, ['<1.0.5'], ['1.0.0', '1.0.5']).problems[0].reason, /shipped inside another package/);
+  const bundled = { 'node_modules/a': { version: '1.2.0' }, 'node_modules/a/node_modules/x': { version: '1.0.0', inBundle: true } };
+  assert.match(planX(bundled, ['<1.0.5'], ['1.0.0', '1.0.5']).problems[0].reason, /shipped inside a 1\.2\.0/);
 });
 
 test('package.json keeps its formatting', () => {

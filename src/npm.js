@@ -44,6 +44,7 @@ export async function audit(cwd, { omitDev } = {}) {
 }
 
 export async function publishedVersions(cwd, name) {
+  if (!/^(@[\w.~-]+\/)?[\w.~-]+$/.test(name)) throw new Error(`Unexpected package name: ${name}`);
   const result = await npm(cwd, 'view', name, 'versions', '--json');
   if (result.code) throw new Error(`npm view ${name} failed: ${messageOf(result)}`);
   return [JSON.parse(result.stdout)].flat(2);

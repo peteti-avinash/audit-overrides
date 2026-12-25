@@ -19,7 +19,7 @@ export function render(result, { color, 'dry-run': dryRun, breaking } = {}) {
     out.push('', bold('Not fixed'), ...table([...remaining].sort(bySeverity).map(r => [r.name, r.version, r.severity, r.reason])));
   }
   if (!breaking && remaining.some(r => r.needsBreaking)) {
-    out.push('', 'To try the breaking updates and keep only those that pass your tests:', '  audit-overrides --breaking --test "npm test"');
+    out.push('', 'To try the breaking updates too and keep those that pass your tests, add:', '  --breaking --test "npm test"');
   }
   out.push('', dryRun ? 'Dry run: nothing was changed.' : changedFiles.length ? `Changed: ${changedFiles.join(', ')}` : 'Nothing was changed.');
   return out.map(l => l.trimEnd()).join('\n');

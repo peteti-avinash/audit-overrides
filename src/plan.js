@@ -52,6 +52,13 @@ export function advisoriesOf(audit) {
   return found;
 }
 
+// The package whose download contains this one
+function bundlerOf(path, packages) {
+  let at = path;
+  while (packages[at]?.inBundle && at.lastIndexOf('/node_modules/') > 0) at = at.slice(0, at.lastIndexOf('/node_modules/'));
+  return `${packages[at]?.name ?? baseName(at)} ${packages[at]?.version ?? ''}`.trim();
+}
+
 const touches = (spec, range) => {
   try {
     return semver.intersects(spec, range, ANY);
@@ -74,7 +81,7 @@ export function planPackage({ name, advisory, published, packages, edges, breaki
     if (!isVulnerable(version, advisory.ranges)) continue;
     const problem = reason => problems.push({ name, version, path, reason });
     if (baseName(path) !== name) { problem(`installed under another name (${baseName(path)})`); continue; }
-    if (inBundle) { problem('shipped inside another package, npm cannot replace it'); continue; }
+    if (inBundle) { problem(`shipped inside ${bundlerOf(path, packages)}, only an update of that can fix it`); continue; }
     const target = pickTarget(version, published, advisory.ranges, { breaking });
     if (!target) {
       const major = !breaking && pickTarget(version, published, advisory.ranges, { breaking: true });

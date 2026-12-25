@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import semver from 'semver';
@@ -131,7 +131,10 @@ export async function fix(cwd, options = {}, say = () => {}) {
     return null;
   };
 
-  const interrupted = () => { restore(original).finally(() => process.exit(130)); };
+  const interrupted = () => {
+    for (const [f, text] of original) writeFileSync(join(cwd, f), text);
+    process.exit(130);
+  };
   process.once('SIGINT', interrupted);
   try {
     say('Running npm audit');
@@ -185,7 +188,7 @@ export async function fix(cwd, options = {}, say = () => {}) {
     return { before: count(first), afterNpm: count(afterNpm), after: count(current), applied: merge(applied), remaining: unique(remaining), changedFiles, overrides };
   } catch (error) {
     await restore(original);
-    await forgetRecord();
+    await (modulesStale ? install() : forgetRecord());
     throw error;
   } finally {
     process.removeListener('SIGINT', interrupted);
